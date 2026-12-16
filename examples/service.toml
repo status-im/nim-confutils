@@ -1,0 +1,5 @@
+log-level = "debug"
+label = "local"
+
+[serve]
+port = 9000
