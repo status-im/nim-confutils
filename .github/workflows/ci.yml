@@ -16,3 +16,4 @@ jobs:
         rm -f nimble.lock
         nimble test_asan
         nimble test
+        nimble examples
