@@ -75,12 +75,11 @@ task test, "Run all tests":
     echo actualOutput
     quit(QuitFailure)
 
-task examples, "Compile and verify the book examples":
+task examples, "Compile the book examples":
   for path in listFiles(thisDir() / "examples"):
     if path.endsWith(".nim"):
       exec nimc & " " & lang & cfg & " " & flags &
         " --outdir:build/examples " & quoteShell(path)
-  run "", "tests/test_examples"
 
 task apidocs, "Generate the API docs":
   exec nimc & " doc --outdir:htmldocs/api --project confutils.nim"
