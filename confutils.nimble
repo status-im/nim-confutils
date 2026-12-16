@@ -15,7 +15,7 @@ version       = "0.2.0"
 author        = "Status Research & Development GmbH"
 description   = "Simplified handling of command line options and config files"
 license       = "Apache License 2.0"
-skipDirs      = @["tests"]
+skipDirs      = @["tests", "docs", "examples", "htmldocs"]
 
 requires "nim >= 2.2.10",
          "stew >= 0.6.4",
@@ -74,6 +74,43 @@ task test, "Run all tests":
     echo "  [FAILED] tests/cli_example.nim"
     echo actualOutput
     quit(QuitFailure)
+
+task examples, "Compile and verify the book examples":
+  for path in listFiles(thisDir() / "examples"):
+    if path.endsWith(".nim"):
+      exec nimc & " " & lang & cfg & " " & flags &
+        " --outdir:build/examples " & quoteShell(path)
+  run "", "tests/test_examples"
+
+task apidocs, "Generate the API docs":
+  exec nimc & " doc --outdir:htmldocs/api --project confutils.nim"
+  exec nimc & " doc --index:on --outdir:htmldocs/api/confutils/std confutils/std/net.nim"
+
+task bookIndex, "Generate the book index":
+  exec nimc & " book --index:only docs"
+
+task book, "Generate the book":
+  exec nimc & " book docs"
+  # Nim book leaves generated API sidebar targets relative to the book root.
+  proc fixApiLinks(dir: string) =
+    for path in listFiles(dir):
+      if path.endsWith(".html"):
+        let apiPath = relativePath("htmldocs/api", parentDir(path)).replace('\\', '/')
+        writeFile(path, readFile(path).replace("href=\"api/", "href=\"" & apiPath & "/"))
+    for child in listDirs(dir):
+      if child != "htmldocs" / "api":
+        fixApiLinks(child)
+  fixApiLinks("htmldocs")
+  cpFile("htmldocs/intro.html", "htmldocs/index.html")
+  cpFile("LICENSE-APACHEv2", "htmldocs/LICENSE-APACHEv2")
+  cpFile("LICENSE-MIT", "htmldocs/LICENSE-MIT")
+
+task docs, "Generate the documentation":
+  if dirExists("htmldocs"):
+    rmDir "htmldocs"
+  exec "nimble apidocs"
+  exec "nimble bookIndex"
+  exec "nimble book"
 
 task test_asan, "Run all tests with ASAN":
   if platform != "x86":
