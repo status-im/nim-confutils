@@ -5,6 +5,15 @@ nim-confutils
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 ![Github action](https://github.com/status-im/nim-confutils/workflows/CI/badge.svg)
 
+## Documentation
+
+Read the [Confutils book](https://status-im.github.io/nim-confutils/) for a short
+introduction and a guide to everyday usage. Its [source](docs/intro.md) includes
+runnable programs from [`examples/`](examples/).
+
+Build the book locally with `nimble docs` and verify its examples with
+`nimble examples`. See [Updating the Docs](docs/contributing/updating_the_docs.md) for setup.
+
 ## Introduction
 
 Confutils is a Nim library for creating command line interfaces with as
