@@ -20,7 +20,7 @@ The library supports Nim 2.2.10 and newer; building this book also requires a co
 
 ## Include runnable source
 
-Put runnable programs and their input files in `examples/`. Commands in the usage chapters run from the repository root. `examples/config.nims` adds the package root to Nim's import search path relative to the example's directory, so examples use the local source without extra command-line flags. `nimble examples` compiles and checks them.
+Put runnable programs and their input files in `examples/`. Commands in the usage chapters run from the repository root. `examples/config.nims` adds the package root to Nim's import search path relative to the example's directory, so examples use the local source without extra command-line flags. `nimble examples` compiles every `.nim` file in `examples/`.
 
 Include source rather than copying it into prose:
 
@@ -29,7 +29,7 @@ Include source rather than copying it into prose:
   :code:
 ```
 
-For part of a larger example, add unique comment markers and select the range with `:start-after:` and `:end-before:`. Update `tests/test_examples.nim` with meaningful output checks for each new program; `nimble examples` compiles all example programs and runs those checks.
+For part of a larger example, add unique comment markers and select the range with `:start-after:` and `:end-before:`. New `.nim` files in `examples/` are automatically included in the compilation check.
 
 Commands and their output may be written directly in a page. Example Nim code must come from an include.
 
