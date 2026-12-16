@@ -608,12 +608,15 @@ else:
 
 # TODO remove the overloads here to get better "missing overload" error message
 proc parseCmdArg*(T: type InputDir, p: string): T {.raises: [ValueError].} =
+  ## Parses an existing directory path; raises `ValueError` if it does not exist.
   if not dirExists(p):
     raise newException(ValueError, "Directory doesn't exist")
 
   T(p)
 
 proc parseCmdArg*(T: type InputFile, p: string): T {.raises: [ValueError].} =
+  ## Parses an existing file path. Outside NimScript, also checks that the file
+  ## can be opened for reading. Raises `ValueError` if either check fails.
   # TODO this is needed only because InputFile cannot be made
   # an alias of TypedInputFile at the moment, because of a generics
   # caching issue
@@ -631,6 +634,9 @@ proc parseCmdArg*(T: type InputFile, p: string): T {.raises: [ValueError].} =
 
 proc parseCmdArg*(
     T: type TypedInputFile, p: string): T {.raises: [ValueError].} =
+  ## Parses a file path, adding `T.defaultExt` if the path has no extension.
+  ## Checks existence and, outside NimScript, readability; raises `ValueError`
+  ## on failure. This does not decode the file's contents; use `load` for that.
   var path = p
   when T.defaultExt.len > 0:
     path = path.addFileExt(T.defaultExt)
@@ -648,20 +654,32 @@ proc parseCmdArg*(
   T(path)
 
 func parseCmdArg*(T: type[OutDir|OutFile|OutPath], p: string): T =
+  ## Wraps an output path without checking existence or creating files or directories.
   T(p)
 
 proc parseCmdArg*[T](_: type Opt[T], s: string): Opt[T] {.raises: [ValueError].} =
+  ## Parses `s` as `T` and wraps the value in `Opt.some`.
+  ## Propagates `ValueError` from the underlying parser.
   Opt.some(parseCmdArg(T, s))
 
 proc parseCmdArg*[T](
     _: type Option[T], s: string): Option[T] {.raises: [ValueError].} =
+  ## Parses `s` as `T` and wraps the value in `some`.
+  ## Propagates `ValueError` from the underlying parser.
   some(parseCmdArg(T, s))
 
 template parseCmdArg*(T: type string, s: string): string =
+  ## Returns the input string unchanged.
+  ## To support a custom field type, define a `parseCmdArg` overload returning
+  ## that type and raising `ValueError` for invalid input. Make the overload
+  ## visible where `load` is called; command-line and environment values use it.
+  ## Configuration files use the format's serialization hooks instead.
   s
 
 func parseCmdArg*(
     T: type SomeSignedInt, s: string): T {.raises: [ValueError].} =
+  ## Parses a signed decimal integer, checking the bounds of `T`.
+  ## Raises `ValueError` for invalid syntax or an out-of-range value.
   let res = parseBiggestInt(s)
   if res > T.high:
     raise newException(ValueError, s & " exceeds max value of " & $T.high)
@@ -671,15 +689,22 @@ func parseCmdArg*(
 
 func parseCmdArg*(
     T: type SomeUnsignedInt, s: string): T {.raises: [ValueError].} =
+  ## Parses an unsigned decimal integer, checking the upper bound of `T`.
+  ## Raises `ValueError` for invalid syntax or an out-of-range value.
   let res = parseBiggestUInt(s)
   if res > T.high:
     raise newException(ValueError, s & " exceeds max value of " & $T.high)
   T(res)
 
 func parseCmdArg*(T: type SomeFloat, p: string): T {.raises: [ValueError].} =
+  ## Parses a floating-point value using `parseFloat`.
+  ## Raises `ValueError` for invalid syntax.
   parseFloat(p)
 
 func parseCmdArg*(T: type bool, p: string): T {.raises: [ValueError].} =
+  ## Parses on/off, yes/no, y/n, true/false, or 1/0, ignoring case and underscores.
+  ## An empty string means `true`, allowing switches without an explicit value.
+  ## Raises `ValueError` for unsupported values.
   try:
     p.len == 0 or parseBool(p)
   except CatchableError:
@@ -692,6 +717,8 @@ func parseEnumNormalized[T: enum](s: string): T {.raises: [ValueError].} =
   genEnumCaseStmt(T, s, default = nil, ord(low(T)), ord(high(T)), normalize)
 
 func parseCmdArg*(T: type enum, s: string): T {.raises: [ValueError].} =
+  ## Parses an enum's string representation, ignoring case and underscores,
+  ## including in the first character. Raises `ValueError` for unknown values.
   parseEnumNormalized[T](s)
 
 proc parseCmdArgAux(T: type, s: string): T {.raises: [ValueError].} =
@@ -705,22 +732,35 @@ proc parseCmdArgAux(T: type, s: string): T {.raises: [ValueError].} =
     raise newException(ValueError, exc.msg)
 
 func completeCmdArg*(T: type enum, val: string): seq[string] =
+  ## Returns enum string representations starting with `val`, ignoring case
+  ## and underscores. An empty prefix returns all members.
   for e in items(T):
     let as_str = $e
     if startsWithIgnoreStyle(as_str, val):
       result.add($e)
 
 func completeCmdArg*(T: type SomeNumber, val: string): seq[string] =
+  ## Returns no completion suggestions for numeric values.
   @[]
 
 func completeCmdArg*(T: type bool, val: string): seq[string] =
+  ## Returns no completion suggestions for boolean values.
   @[]
 
 func completeCmdArg*(T: type string, val: string): seq[string] =
+  ## Returns no completion suggestions for unrestricted strings.
+  ## To suggest values for a custom type, define a `completeCmdArg` overload
+  ## returning candidates for the prefix `val`, visible where `load` is called.
   @[]
 
 proc completeCmdArg*(T: type[InputFile|TypedInputFile|InputDir|OutFile|OutDir|OutPath],
                      val: string): seq[string] =
+  ## Suggests shell-escaped filesystem paths matching `val` case-sensitively.
+  ## Directory types suggest only directories; file types also suggest
+  ## directories so completion can continue inside them. Directory suggestions
+  ## end with a path separator. Dotfiles appear only for a dot-prefixed name.
+  ## Expands a leading tilde in the directory component. Ignores filesystem
+  ## errors and returns no suggestions in NimScript.
   when not defined(nimscript):
     let (dir, name, ext) = splitFile(val)
     let tail = name & ext
@@ -752,13 +792,16 @@ proc completeCmdArg*(T: type[InputFile|TypedInputFile|InputDir|OutFile|OutDir|Ou
       discard
 
 func completeCmdArg*[T](_: type seq[T], val: string): seq[string] =
+  ## Returns no completion suggestions for sequence fields.
   @[]
 
 proc completeCmdArg*[T](_: type Opt[T], val: string): seq[string] =
+  ## Delegates completion to the hook for the wrapped type `T`.
   mixin completeCmdArg
   return completeCmdArg(type(T), val)
 
 proc completeCmdArg*[T](_: type Option[T], val: string): seq[string] =
+  ## Delegates completion to the hook for the wrapped type `T`.
   mixin completeCmdArg
   return completeCmdArg(type(T), val)
 
@@ -781,12 +824,18 @@ template setField[T](loc: var seq[T], val: Opt[string], defaultVal: untyped): un
     loc = FieldType(defaultVal)
 
 func makeDefaultValue*(T: type): T =
+  ## Returns `default(T)`, used when a field has no `defaultValue` pragma
+  ## and its type does not require input.
   default(T)
 
 func requiresInput*(T: type): bool =
+  ## Whether a field of type `T` needs a supplied value in the absence of a
+  ## declared default. Returns `false` for sequences, `Opt`, `Option`, and `bool`.
   not ((T is seq) or (T is Opt) or (T is Option) or (T is bool))
 
 func acceptsMultipleValues*(T: type): bool =
+  ## Whether repeated values accumulate in a field. Returns `true` for sequences;
+  ## a positional sequence consumes all remaining positional arguments.
   T is seq
 
 when defined(nimscript):
@@ -1190,6 +1239,9 @@ when hasSerialization:
       path: InputFile,
       params: varargs[untyped]
   ): untyped =
+    ## Reads and registers a configuration file, forwarding `params` to the
+    ## format's `loadFile` reader. Use inside a `load` secondary-sources callback.
+    ## Raises `ConfigurationError` for file or deserialization failures.
     addConfigFileImpl(secondarySources, Format, path, params)
 
   proc addConfigFile*(
@@ -1197,6 +1249,11 @@ when hasSerialization:
       Format: type SerializationFormat,
       path: InputFile
   ) {.raises: [ConfigurationError].} =
+    ## Reads `path` using `Format` and registers its values as a secondary source.
+    ## Call from the `secondarySources` callback passed to `load`. Earlier
+    ## registered sources take priority over later ones; command-line and
+    ## environment values take priority over all secondary sources.
+    ## Raises `ConfigurationError` for file or deserialization failures.
     addConfigFileImpl(secondarySources, Format, path)
 
   template addConfigFileContentImpl(
@@ -1220,6 +1277,9 @@ when hasSerialization:
       content: string,
       params: varargs[untyped]
   ): untyped =
+    ## Decodes and registers configuration text, forwarding `params` to the
+    ## format's `decode` reader. Use inside a `load` secondary-sources callback.
+    ## Raises `ConfigurationError` for deserialization failures.
     addConfigFileContentImpl(secondarySources, Format, content, params)
 
   proc addConfigFileContent*(
@@ -1227,11 +1287,16 @@ when hasSerialization:
       Format: type SerializationFormat,
       content: string
   ) {.raises: [ConfigurationError].} =
+    ## Decodes `content` using `Format` and registers it as a secondary source,
+    ## with the same priority rules as `addConfigFile`.
+    ## Raises `ConfigurationError` for deserialization failures.
     addConfigFileContentImpl(secondarySources, Format, content)
 
 func constructEnvKey*(prefix: string, key: string): string {.raises: [].} =
-  ## Generates env. variable names from keys and prefix following the
-  ## IEEE Open Group env. variable spec: https://pubs.opengroup.org/onlinepubs/000095399/basedefs/xbd_chap08.html
+  ## Joins `prefix` and `key` with an underscore, uppercases ASCII letters,
+  ## and replaces dashes and spaces with underscores.
+  ## For example, `constructEnvKey("my-app", "log-level")` is `MY_APP_LOG_LEVEL`.
+  ## An empty prefix still contributes the joining underscore.
   (prefix & "_" & key).toUpperAscii.multiReplace(("-", "_"), (" ", "_"))
 
 # On Posix there is no portable way to get the command
@@ -1566,6 +1631,33 @@ template load*(
     termWidth = 0,
     onLoaded: untyped = nil
 ): untyped =
+  ## Loads an annotated configuration object. For each option, the first
+  ## available value wins: command line, environment, secondary sources, then
+  ## the declared default. Sequences collect repeated command-line values
+  ## without merging values from lower-priority sources.
+  ##
+  ## * `cmdLine` supplies arguments without the executable name; by default it
+  ##   uses the current process arguments.
+  ## * `version` enables `--version` when nonempty. `copyrightBanner` appears
+  ##   above help. `termWidth` overrides help width; zero detects terminal width.
+  ## * `envVarsPrefix` defaults to the executable or script name. Environment
+  ##   keys are formed with `constructEnvKey`.
+  ## * `secondarySources` is a callback receiving the command-line-populated
+  ##   configuration and `sources: ref SecondarySources`. This generated type
+  ##   is available inside the template; define the callback inline. Register
+  ##   files or text with `addConfigFile` or `addConfigFileContent`.
+  ## * `onLoaded` receives a mutable configuration after all values and defaults
+  ##   have been applied. Use it for validation or derived values. Both callbacks
+  ##   must be GC-safe and may raise `ConfigurationError`.
+  ## * `ignoreUnknown` skips unknown named options, not extra positional arguments.
+  ## * `quitOnFailure` prints an error and exits on invalid configuration when
+  ##   true; false raises `ConfigurationError` instead. `printUsage` is currently
+  ##   unused and does not change this behavior.
+  ##
+  ## `--help` and `--version` print and exit successfully regardless of
+  ## `quitOnFailure`. Outside NimScript, a shell completion request prints
+  ## suggestions and returns a default-initialized object without loading values
+  ## or calling callbacks; it does not exit the application.
   block:
     let secondarySourcesRef = generateSecondarySources(Configuration)
     loadImpl(Configuration, cmdLine, version,
@@ -1573,6 +1665,9 @@ template load*(
              secondarySourcesRef, secondarySources, envVarsPrefix, termWidth, onLoaded)
 
 func defaults*(Configuration: type): Configuration =
+  ## Loads without command-line arguments or secondary sources, raising
+  ## `ConfigurationError` if required values are missing. Environment variables
+  ## are still consulted, so the result is not necessarily just declared defaults.
   load(Configuration, cmdLine = @[], printUsage = false, quitOnFailure = false)
 
 func dispatchImpl(cliProcSym, cliArgs, loadArgs: NimNode): NimNode =
@@ -1629,6 +1724,13 @@ func dispatchImpl(cliProcSym, cliArgs, loadArgs: NimNode): NimNode =
     `dispatchCall`
 
 macro dispatch*(fn: typed, args: varargs[untyped]): untyped =
+  ## Generates a configuration object from `fn`'s parameters, loads it, then
+  ## calls `fn` with the resulting values. Parameter pragmas become field pragmas,
+  ## and parameter defaults become `defaultValue` pragmas.
+  ## Additional arguments are forwarded to `load`, for example
+  ## `dispatch(greet, version = "1.0")`. Use explicit parameter types for
+  ## predictable parsing, and guard dispatch with `when isMainModule` in modules
+  ## that should also be importable.
   if fn.kind != nnkSym or
      fn.symKind notin {nskProc, nskFunc, nskMacro, nskTemplate}:
     error "The first argument to `confutils.dispatch` should be a callable symbol"
@@ -1638,6 +1740,9 @@ macro dispatch*(fn: typed, args: varargs[untyped]): untyped =
   debugMacroResult "Dispatch Code"
 
 macro cli*(args: varargs[untyped]): untyped =
+  ## Defines and dispatches an anonymous command-line procedure from the final
+  ## `do` block. Its parameters accept configuration pragmas, as with `dispatch`.
+  ## Arguments before the block are forwarded to `load`.
   if args.len == 0:
     error "The cli macro expects a do block", args
 
@@ -1659,6 +1764,12 @@ macro cli*(args: varargs[untyped]): untyped =
   debugMacroResult "CLI Code"
 
 func load*(f: TypedInputFile): f.ContentType =
+  ## Reads and decodes a typed input file. Both `ContentType` and `Format` must
+  ## be specified in the file type; omitting either is a compile-time error.
+  ## For `Txt`, passes the entire file string to `ContentType.init`; other
+  ## formats delegate to `loadFile(Format, path, ContentType)`.
+  ## File and decoding errors follow the selected reader's behavior and are
+  ## not wrapped in `ConfigurationError` by this overload.
   when f.Format is Unspecified or f.ContentType is Unspecified:
     {.fatal: "To use `InputFile.load`, please specify the Format and ContentType of the file".}
 
