@@ -3,6 +3,7 @@ nimcache
 nimble.develop
 nimble.paths
 build/
+htmldocs/
 vendor/
 tests/test_all
 tests/test_nested_cmd
