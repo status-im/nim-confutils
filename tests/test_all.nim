@@ -20,6 +20,7 @@ import
   test_obsolete_overload,
   test_obsolete,
   test_onloaded,
+  test_opt_after_cmd,
   test_parsecmdarg,
   test_pragma,
   test_qualified_ident,
