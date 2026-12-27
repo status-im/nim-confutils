@@ -225,13 +225,13 @@ iterator args(cmd: CmdInfo): OptInfo =
       yield opt
 
 func getSubCmdDiscriminator(cmd: CmdInfo): OptInfo =
+  # Options declared after the `case` section that holds the sub-command
+  # discriminator are added to `cmd.opts` after it, so the discriminator has
+  # to be looked up among all the options, not only at the end of the list.
   for i in countdown(cmd.opts.len - 1, 0):
     let opt = cmd.opts[i]
-    if opt.kind != Arg:
-      if opt.kind == Discriminator and opt.isCommand:
-        return opt
-      else:
-        return nil
+    if opt.kind == Discriminator and opt.isCommand:
+      return opt
 
 template hasSubCommands(cmd: CmdInfo): bool =
   getSubCmdDiscriminator(cmd) != nil
